@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spatial Focus Studio — 2D Acoustic Soundstage & Deep Work Chronometer</title>
+  <meta name="description" content="Interactive 2D spatial audio focus studio with procedural Web Audio soundscapes, Pomodoro chronometer, session telemetry, CSV/JSON/PDF export, and Light/Dark themes.">
+  <meta property="og:title" content="Spatial Focus Studio">
+  <meta property="og:description" content="Design your 2D acoustic soundstage and track deep work sessions offline-ready in your browser.">
+  <meta property="og:type" content="website">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://unpkg.com/lucide@0.475.0/dist/umd/lucide.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <!-- Skip link for keyboard accessibility -->
+  <a href="#soundstage-canvas" class="skip-link">Skip to spatial soundstage</a>
+
+  <!-- Top Slim Floating HUD -->
+  <header class="hud-bar" role="banner">
+    <div class="hud-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <i data-lucide="radar"></i>
+      </span>
+      <div class="brand-copy">
+        <h1 class="brand-title">Spatial Focus</h1>
+        <span class="brand-sub">Acoustic Studio</span>
+      </div>
+    </div>
+
+    <!-- Center Chronometer Pill -->
+    <div class="chronometer-pill" role="region" aria-label="Focus Chronometer">
+      <div class="mode-tabs" role="tablist" aria-label="Timer Mode">
+        <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode="focus">Focus</button>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="short">Short</button>
+        <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="long">Long</button>
+      </div>
+      <div class="timer-readout" id="timer-display" aria-live="off">25:00</div>
+      <div class="timer-actions">
+        <button type="button" id="btn-timer-toggle" class="btn-primary btn-compact" aria-label="Start or pause focus timer">
+          <i data-lucide="play"></i>
+          <span>Start</span>
+        </button>
+        <button type="button" id="btn-timer-reset" class="btn-icon" aria-label="Reset timer" title="Reset timer">
+          <i data-lucide="rotate-ccw"></i>
+        </button>
+        <button type="button" id="btn-timer-complete" class="btn-icon" aria-label="Log current session now" title="Complete & log session">
+          <i data-lucide="check-circle-2"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Utility Actions -->
+    <div class="hud-actions">
+      <button type="button" id="btn-audio-power" class="btn-ghost" aria-pressed="false" aria-label="Toggle studio audio engine">
+        <i data-lucide="volume-x" id="icon-audio-power"></i>
+        <span class="hide-sm" id="label-audio-power">Audio Off</span>
+      </button>
+      <button type="button" id="btn-sfx-toggle" class="btn-icon" aria-pressed="true" aria-label="Toggle UI sound effects" title="UI Sound Effects">
+        <i data-lucide="bell" id="icon-sfx"></i>
+      </button>
+      <button type="button" id="btn-theme-toggle" class="btn-icon" aria-label="Switch color theme" title="Toggle Light/Dark theme">
+        <i data-lucide="moon" id="icon-theme"></i>
+      </button>
+      <button type="button" id="btn-open-analytics" class="btn-secondary" aria-controls="analytics-drawer" aria-expanded="false">
+        <i data-lucide="bar-chart-3"></i>
+        <span>Analytics</span>
+        <span class="badge-count" id="session-count-badge">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Spatial Workspace -->
+  <main class="workspace" role="main">
+    <!-- Interactive 2D Acoustic Canvas -->
+    <section class="stage-viewport" aria-label="2D Spatial Soundstage">
+      <canvas id="soundstage-canvas" tabindex="0" aria-label="2D acoustic field. Use arrow keys to move the selected sound node or drag nodes with mouse or touch."></canvas>
+
+      <!-- Subtle Canvas Corner Coordinates / Guidance -->
+      <div class="stage-telemetry" aria-hidden="true">
+        <span class="telemetry-chip" id="stage-status-chip">
+          <span class="status-dot"></span>
+          <span id="stage-status-text">Standby — Click Audio or drop a node</span>
+        </span>
+        <span class="telemetry-mono" id="stage-coord-readout">AZ 0° · DIST 0.00</span>
+      </div>
+
+      <!-- Empty Stage Prompt -->
+      <div class="stage-empty" id="stage-empty-state" hidden>
+        <div class="empty-card">
+          <i data-lucide="compass" class="empty-icon"></i>
+          <h2>Empty Soundstage</h2>
+          <p>Add acoustic nodes from the dock below or load a spatial preset to shape your focus environment.</p>
+          <button type="button" id="btn-empty-preset" class="btn-primary">
+            <i data-lucide="sparkles"></i>
+            <span>Load Deep Code Preset</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Floating Left/Top Task & Preset Capsule -->
+    <aside class="floating-panel panel-task" aria-label="Active Task and Spatial Presets">
+      <div class="panel-header">
+        <span class="panel-kicker">Active Focus Intent</span>
+        <button type="button" id="btn-collapse-task" class="btn-icon btn-xs" aria-expanded="true" aria-label="Collapse task panel">
+          <i data-lucide="chevron-up"></i>
+        </button>
+      </div>
+      <div class="panel-body" id="task-panel-body">
+        <div class="field-group">
+          <label for="active-task-input" class="sr-only">Task name</label>
+          <input type="text" id="active-task-input" class="input-field" maxlength="60" placeholder="What are you focusing on?" value="Spatial System Architecture">
+        </div>
+        <div class="field-row">
+          <div class="field-col">
+            <label for="active-category-select" class="field-label">Category</label>
+            <select id="active-category-select" class="select-field">
+              <option value="Deep Work">Deep Work</option>
+              <option value="Creative">Creative</option>
+              <option value="Study">Study</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+          <div class="field-col field-col-sm">
+            <label for="focus-minutes-input" class="field-label">Mins</label>
+            <input type="number" id="focus-minutes-input" class="input-field tabular-nums" min="5" max="90" step="5" value="25">
+          </div>
+        </div>
+        <div class="preset-section">
+          <span class="field-label">Spatial Presets</span>
+          <div class="preset-grid" role="group" aria-label="Soundstage presets">
+            <button type="button" class="preset-chip" data-preset="deep-code">Deep Code</button>
+            <button type="button" class="preset-chip" data-preset="rainy-library">Rainy Library</button>
+            <button type="button" class="preset-chip" data-preset="alpine-dawn">Alpine Dawn</button>
+            <button type="button" class="preset-chip" data-preset="night-study">Night Study</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Floating Right Node Inspector Capsule -->
+    <aside class="floating-panel panel-inspector" id="node-inspector" aria-label="Selected Sound Node Inspector" hidden>
+      <div class="panel-header">
+        <div class="inspector-title-wrap">
+          <span class="node-swatch" id="insp-swatch"></span>
+          <div>
+            <span class="panel-kicker">Node Inspector</span>
+            <h2 class="inspector-name" id="insp-name">Soft Rain</h2>
+          </div>
+        </div>
+        <button type="button" id="btn-close-inspector" class="btn-icon btn-xs" aria-label="Close inspector">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="inspector-metrics">
+          <div class="metric-cell">
+            <span class="metric-label">Azimuth</span>
+            <span class="metric-val tabular-nums" id="insp-pan">0° C</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Distance</span>
+            <span class="metric-val tabular-nums" id="insp-dist">42%</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Air LPF</span>
+            <span class="metric-val tabular-nums" id="insp-lpf">8.4 kHz</span>
+          </div>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <label for="insp-gain-slider" class="field-label">Node Gain</label>
+            <span class="tabular-nums mono-sm" id="insp-gain-val">75%</span>
+          </div>
+          <input type="range" id="insp-gain-slider" class="range-input" min="0" max="100" value="75">
+        </div>
+        <div class="inspector-actions">
+          <button type="button" id="btn-insp-mute" class="btn-secondary btn-sm">
+            <i data-lucide="volume-x"></i>
+            <span>Mute</span>
+          </button>
+          <button type="button" id="btn-insp-center" class="btn-secondary btn-sm">
+            <i data-lucide="crosshair"></i>
+            <span>Center</span>
+          </button>
+          <button type="button" id="btn-insp-remove" class="btn-danger-ghost btn-sm" aria-label="Remove node">
+            <i data-lucide="trash-2"></i>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Floating Sound Palette & Master Dock -->
+    <section class="bottom-dock" aria-label="Acoustic Sound Node Palette">
+      <div class="dock-scroll" id="sound-palette-list" role="group" aria-label="Toggle ambient sound nodes">
+        <!-- Populated dynamically by app.js -->
+      </div>
+      <div class="dock-divider" aria-hidden="true"></div>
+      <div class="dock-master">
+        <label for="master-volume-slider" class="sr-only">Master Volume</label>
+        <i data-lucide="sliders-horizontal" class="master-icon" aria-hidden="true"></i>
+        <input type="range" id="master-volume-slider" class="range-input range-master" min="0" max="100" value="72" aria-label="Master volume">
+        <span class="tabular-nums mono-sm" id="master-volume-val">72%</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Slide-over Analytics, Chart & Focus Log Drawer -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="analytics-drawer" id="analytics-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-header">
+      <div>
+        <span class="panel-kicker">Telemetry &amp; Export</span>
+        <h2 id="drawer-title" class="drawer-title">Focus Analytics</h2>
+      </div>
+      <div class="drawer-header-actions">
+        <button type="button" id="btn-demo-data" class="btn-secondary btn-sm">
+          <i data-lucide="database"></i>
+          <span>Load Demo</span>
+        </button>
+        <button type="button" id="btn-reset-data" class="btn-danger-ghost btn-sm">
+          <i data-lucide="rotate-cw"></i>
+          <span>Reset</span>
+        </button>
+        <button type="button" id="btn-close-analytics" class="btn-icon" aria-label="Close analytics drawer">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-content">
+      <!-- KPI / Stat Summary Row (Hero Figure + Stat Tiles) -->
+      <section class="summary-band" aria-label="Focus Summary Metrics">
+        <div class="hero-stat-card">
+          <span class="stat-label">Total focus logged</span>
+          <div class="hero-figure" id="metric-total-mins">0 min</div>
+          <span class="stat-sub" id="metric-daily-avg">0 min avg / active day</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Completed blocks</span>
+          <div class="stat-value" id="metric-sessions">0</div>
+          <span class="stat-sub" id="metric-top-cat">Top: —</span>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Active streak</span>
+          <div class="stat-value" id="metric-streak">0 d</div>
+          <span class="stat-sub">Daily goal: 90 min</span>
+        </div>
+      </section>
+
+      <!-- Filter Row + Chart / Table View Toggle -->
+      <section class="viz-card viz-root" aria-label="Daily Focus Minutes Chart">
+        <div class="viz-toolbar">
+          <div>
+            <h3 class="viz-title">Daily Focus Distribution</h3>
+            <p class="viz-subtitle">Minutes by category against 90m daily target</p>
+          </div>
+          <div class="viz-controls">
+            <div class="segmented-control" role="group" aria-label="Date range">
+              <button type="button" class="seg-btn is-active" data-range="7">7D</button>
+              <button type="button" class="seg-btn" data-range="14">14D</button>
+              <button type="button" class="seg-btn" data-range="30">30D</button>
+            </div>
+            <div class="segmented-control" role="group" aria-label="Visualization mode">
+              <button type="button" class="seg-btn is-active" id="btn-view-chart" aria-pressed="true">Chart</button>
+              <button type="button" class="seg-btn" id="btn-view-table" aria-pressed="false">Table</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="viz-legend" id="viz-legend" aria-label="Category legend"></div>
+
+        <!-- Interactive SVG Chart Container -->
+        <div class="viz-stage" id="viz-chart-wrap">
+          <div class="viz-scroll">
+            <svg id="focus-chart-svg" class="focus-svg" role="img" aria-label="Stacked bar chart of daily focus minutes by category"></svg>
+          </div>
+          <div class="viz-tooltip" id="viz-tooltip" role="status" hidden></div>
+        </div>
+
+        <!-- Accessible Table View Twin -->
+        <div class="viz-table-wrap" id="viz-table-wrap" hidden>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th class="num">Deep Work</th>
+                <th class="num">Creative</th>
+                <th class="num">Study</th>
+                <th class="num">Admin</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody id="viz-table-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Export & Backup Toolbar -->
+      <section class="export-bar" aria-label="Export and Backup Controls">
+        <button type="button" id="btn-export-csv" class="btn-secondary btn-sm">
+          <i data-lucide="file-spreadsheet"></i>
+          <span>Export CSV</span>
+        </button>
+        <button type="button" id="btn-export-pdf" class="btn-secondary btn-sm">
+          <i data-lucide="printer"></i>
+          <span>Print / PDF</span>
+        </button>
+        <button type="button" id="btn-export-json" class="btn-secondary btn-sm">
+          <i data-lucide="download"></i>
+          <span>Backup JSON</span>
+        </button>
+        <label class="btn-secondary btn-sm file-trigger">
+          <i data-lucide="upload"></i>
+          <span>Import JSON</span>
+          <input type="file" id="input-import-json" accept="application/json,.json" hidden>
+        </label>
+      </section>
+
+      <!-- Session Log History -->
+      <section class="log-section" aria-label="Focus Session Log">
+        <div class="log-header">
+          <h3 class="viz-title">Session Log</h3>
+          <div class="log-filters">
+            <label for="log-search-input" class="sr-only">Filter sessions</label>
+            <input type="search" id="log-search-input" class="input-field input-sm" placeholder="Filter tasks...">
+            <label for="log-cat-filter" class="sr-only">Filter by category</label>
+            <select id="log-cat-filter" class="select-field select-sm">
+              <option value="ALL">All Categories</option>
+              <option value="Deep Work">Deep Work</option>
+              <option value="Creative">Creative</option>
+              <option value="Study">Study</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        <div class="log-table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Task</th>
+                <th>Category</th>
+                <th>Preset</th>
+                <th class="num">Duration</th>
+                <th class="action-col"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="session-log-tbody"></tbody>
+          </table>
+          <div class="log-empty" id="log-empty-state" hidden>
+            No focus sessions logged yet. Start a timer or load demo data to inspect telemetry.
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Non-blocking Confirmation Modal -->
+  <div class="modal-backdrop" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <div class="modal-card">
+      <h2 id="confirm-title" class="modal-title">Confirm Action</h2>
+      <p id="confirm-message" class="modal-desc"></p>
+      <div class="modal-actions">
+        <button type="button" id="btn-confirm-cancel" class="btn-secondary">Cancel</button>
+        <button type="button" id="btn-confirm-ok" class="btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
